@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "sources": {
+        "data": {
+          "auto_scan": "Automatisch nach verfügbaren Audioquellen auf dem Gerät suchen.",
+          "sources": "Unterstützte Quellen"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "auto_scan": "Automatisch nach verfügbaren Audioquellen auf dem Gerät suchen.",
+          "sources": "Unterstützte Quellen"
+        }
+      }
+    }
+  }
+}
