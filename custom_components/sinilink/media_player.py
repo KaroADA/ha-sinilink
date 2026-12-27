@@ -95,7 +95,6 @@ class SinilinkAmplifier(MediaPlayerEntity, RestoreEntity):
         self._media_volume_level = 0.0
         self._saved_volume_level = 0.1
         self._volume_max = 28
-        self._amp.register_callback(self.async_schedule_update_ha_state)
 
     @property
     def source_list(self):
@@ -159,6 +158,7 @@ class SinilinkAmplifier(MediaPlayerEntity, RestoreEntity):
     async def async_added_to_hass(self) -> None:
         """Restore last known state on HA startup."""
         await super().async_added_to_hass()
+        self._amp.register_callback(self.async_schedule_update_ha_state)
         last_state = await self.async_get_last_state()
         if not last_state:
             return
@@ -197,6 +197,11 @@ class SinilinkAmplifier(MediaPlayerEntity, RestoreEntity):
         )
 
         self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unregister callbacks when entity is removed."""
+        self._amp.unregister_callback(self.async_schedule_update_ha_state)
+        await super().async_will_remove_from_hass()
 
     async def async_turn_off(self):
         """Turn AMP power off."""
@@ -294,5 +299,3 @@ class SinilinkAmplifier(MediaPlayerEntity, RestoreEntity):
 
         _LOGGER.debug("Attempting to connect to %s", self._amp.mac)
         await self._amp.connect()
-        
-        self.async_schedule_update_ha_state()

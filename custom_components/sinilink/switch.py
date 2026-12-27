@@ -29,14 +29,13 @@ class SinilinkPromptToneSwitch(SwitchEntity, RestoreEntity):
     _attr_has_entity_name = True
     _attr_translation_key = "prompt_tone"
     _attr_icon = "mdi:bell-ring"
-    _attr_should_poll = True
+    _attr_should_poll = False
 
     def __init__(self, name: str, amp_instance: SinilinkInstance) -> None:
         """Initialize the switch."""
         self._amp = amp_instance
         self._device_name = name
         self._hass = amp_instance.hass
-        self._amp.register_callback(self.async_schedule_update_ha_state)
 
     @property
     def is_on(self) -> bool:
@@ -62,10 +61,16 @@ class SinilinkPromptToneSwitch(SwitchEntity, RestoreEntity):
     async def async_added_to_hass(self) -> None:
         """Restore last known state on HA startup."""
         await super().async_added_to_hass()
+        self._amp.register_callback(self.async_schedule_update_ha_state)
         last_state = await self.async_get_last_state()
         if last_state and last_state.state in ("on", "off"):
             self._amp._prompt_tone = (last_state.state == "on")
         self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unregister callbacks when entity is removed."""
+        self._amp.unregister_callback(self.async_schedule_update_ha_state)
+        await super().async_will_remove_from_hass()
 
     async def async_turn_on(self, **kwargs):
         """Turn the prompt tone on."""
@@ -79,15 +84,5 @@ class SinilinkPromptToneSwitch(SwitchEntity, RestoreEntity):
         """Turn the prompt tone off."""
         if self._amp.prompt_tone:
             await self._amp.toggle_prompt_tone()
-            # Optimistic update
             self._amp._prompt_tone = False
             self.async_schedule_update_ha_state()
-
-    async def async_update(self) -> None:
-        """Watchdog to maintain connection and update state."""
-        if getattr(self._amp, "_device", None) and self._amp._device.is_connected:
-            return
-
-        _LOGGER.debug("Attempting to connect to %s for switch", self._amp.mac)
-        await self._amp.connect()
-        self.async_schedule_update_ha_state()

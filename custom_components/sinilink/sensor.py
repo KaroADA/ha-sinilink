@@ -87,7 +87,7 @@ class SinilinkLastSeenSensor(SensorEntity):
     _attr_translation_key = "last_seen"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_registry_enabled_default = False
-    _attr_should_poll = True
+    _attr_should_poll = False
 
     def __init__(self, instance: SinilinkInstance, mac: str, name: str):
         """Initialize the sensor."""
@@ -100,6 +100,16 @@ class SinilinkLastSeenSensor(SensorEntity):
             manufacturer="Sinilink",
             model="Bluetooth Amplifier",
         )
+
+    async def async_added_to_hass(self) -> None:
+        """Register state update callback."""
+        await super().async_added_to_hass()
+        self._instance.register_callback(self.async_schedule_update_ha_state)
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unregister state update callback."""
+        self._instance.unregister_callback(self.async_schedule_update_ha_state)
+        await super().async_will_remove_from_hass()
 
     @property
     def native_value(self):

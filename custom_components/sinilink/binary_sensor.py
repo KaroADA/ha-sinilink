@@ -24,7 +24,7 @@ class SinilinkConnectionSensor(BinarySensorEntity):
     _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_registry_enabled_default = False
-    _attr_should_poll = True
+    _attr_should_poll = False
 
     def __init__(self, instance: SinilinkInstance, mac: str, name: str):
         """Initialize the sensor."""
@@ -37,6 +37,16 @@ class SinilinkConnectionSensor(BinarySensorEntity):
             manufacturer="Sinilink",
             model="Bluetooth Amplifier",
         )
+
+    async def async_added_to_hass(self) -> None:
+        """Register state update callback."""
+        await super().async_added_to_hass()
+        self._instance.register_callback(self.async_schedule_update_ha_state)
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unregister state update callback."""
+        self._instance.unregister_callback(self.async_schedule_update_ha_state)
+        await super().async_will_remove_from_hass()
 
     @property
     def is_on(self) -> bool:
