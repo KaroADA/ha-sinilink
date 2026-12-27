@@ -52,7 +52,7 @@ def setup_platform(
 async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities):
     """Set up Sinilink media player from a config entry."""
     data = entry.data
-    name = data.get(CONF_NAME, "Sinilink Amplifier")
+    name = data.get(CONF_NAME) or entry.title
     mac = data[CONF_MAC]
     sources = entry.options.get("sources", data.get("sources", ["AUX", "Bluetooth", "USB", "TF Card", "PC Audio"]))
     
@@ -65,6 +65,7 @@ class SinilinkAmplifier(MediaPlayerEntity, RestoreEntity):
 
     _attr_device_class = MediaPlayerDeviceClass.RECEIVER
     _attr_has_entity_name = True
+    _attr_name = None
     _attr_icon = "mdi:audio-video"
     _attr_should_poll = True
     _attr_supported_features = (
@@ -95,11 +96,6 @@ class SinilinkAmplifier(MediaPlayerEntity, RestoreEntity):
         self._saved_volume_level = 0.1
         self._volume_max = 28
         self._amp.register_callback(self.async_schedule_update_ha_state)
-
-    @property
-    def name(self) -> str:
-        """Return the display name."""
-        return self._name
 
     @property
     def source_list(self):

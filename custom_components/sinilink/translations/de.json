@@ -1,9 +1,27 @@
 {
   "config": {
     "step": {
-      "sources": {
+      "user": {
+        "title": "Sinilink-Verstärker",
+        "description": "Wähle ein gefundenes Sinilink-Gerät aus oder wähle 'manual', um die MAC-Adresse manuell einzugeben.",
         "data": {
-          "auto_scan": "Automatisch nach verfügbaren Audioquellen auf dem Gerät suchen.",
+          "name": "Name",
+          "mac": "Gerät"
+        }
+      },
+      "manual": {
+        "title": "Manuelle Konfiguration",
+        "description": "Gib den Namen und die Bluetooth-MAC-Adresse deines Sinilink-Verstärkers ein.",
+        "data": {
+          "name": "Name",
+          "mac": "MAC-Adresse"
+        }
+      },
+      "sources": {
+        "title": "Audioquellen",
+        "description": "Wähle die von deinem Verstärker unterstützten Audioquellen aus oder aktiviere die automatische Suche, um sie automatisch zu erkennen.",
+        "data": {
+          "auto_scan": "Automatisch nach verfügbaren Audioquellen auf dem Gerät suchen",
           "sources": "Unterstützte Quellen"
         }
       }
@@ -12,10 +30,29 @@
   "options": {
     "step": {
       "init": {
+        "title": "Sinilink-Optionen",
+        "description": "Konfiguriere die unterstützten Audioquellen oder starte die automatische Suche, um sie automatisch zu erkennen.",
         "data": {
-          "auto_scan": "Automatisch nach verfügbaren Audioquellen auf dem Gerät suchen.",
+          "auto_scan": "Automatisch nach verfügbaren Audioquellen auf dem Gerät suchen",
           "sources": "Unterstützte Quellen"
         }
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "prompt_tone": {
+        "name": "Hinweiston"
+      }
+    },
+    "number": {
+      "volume_step": {
+        "name": "Lautstärkeschritt"
+      }
+    },
+    "sensor": {
+      "last_seen": {
+        "name": "Zuletzt gesehen"
       }
     }
   }

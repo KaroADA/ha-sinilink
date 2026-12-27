@@ -117,19 +117,18 @@ class SinilinkConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         if discovered_devices:
             device_choices = {
-                f"{name} ({mac})": mac for mac, name in discovered_devices
+                mac: f"{name} ({mac})" for mac, name in discovered_devices
             }
-            device_choices["Enter MAC manually"] = "manual"
+            device_choices["manual"] = "manual"
             schema = vol.Schema(
                 {
                     vol.Optional(CONF_NAME): str,
-                    vol.Required(CONF_MAC): vol.In(list(device_choices.values())),
+                    vol.Required(CONF_MAC): vol.In(device_choices),
                 }
             )
             return self.async_show_form(
                 step_id="user",
                 data_schema=schema,
-                description_placeholders={"devices": "\n".join(device_choices.keys())},
                 errors=errors,
             )
 

@@ -28,6 +28,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class SinilinkRSSISensor(SensorEntity):
     """Representation of a Sinilink RSSI sensor."""
 
+    _attr_has_entity_name = True
     _attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
@@ -39,7 +40,6 @@ class SinilinkRSSISensor(SensorEntity):
         self.hass = hass
         self._instance = instance
         self._mac = mac
-        self._attr_name = f"{name} Signal Strength"
         self._attr_unique_id = f"{mac}_rssi"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, mac)},
@@ -83,6 +83,8 @@ class SinilinkRSSISensor(SensorEntity):
 class SinilinkLastSeenSensor(SensorEntity):
     """Representation of a Sinilink Last Seen sensor."""
 
+    _attr_has_entity_name = True
+    _attr_translation_key = "last_seen"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_registry_enabled_default = False
     _attr_should_poll = True
@@ -91,7 +93,6 @@ class SinilinkLastSeenSensor(SensorEntity):
         """Initialize the sensor."""
         self._instance = instance
         self._mac = mac
-        self._attr_name = f"{name} Last Seen"
         self._attr_unique_id = f"{mac}_last_seen"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, mac)},

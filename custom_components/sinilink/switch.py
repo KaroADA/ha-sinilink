@@ -16,7 +16,7 @@ _LOGGER = logging.getLogger(__name__)
 async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities):
     """Set up Sinilink switch from a config entry."""
     data = entry.data
-    name = data.get(CONF_NAME, "Sinilink Amplifier")
+    name = data.get(CONF_NAME) or entry.title
     mac = data[CONF_MAC]
     
     instance = hass.data[DOMAIN][mac]
@@ -27,20 +27,16 @@ class SinilinkPromptToneSwitch(SwitchEntity, RestoreEntity):
     """Representation of a Sinilink Amplifier Prompt Tone Switch."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "prompt_tone"
     _attr_icon = "mdi:bell-ring"
     _attr_should_poll = True
 
     def __init__(self, name: str, amp_instance: SinilinkInstance) -> None:
         """Initialize the switch."""
         self._amp = amp_instance
-        self._name = f"{name} Prompt Tone"
+        self._device_name = name
         self._hass = amp_instance.hass
         self._amp.register_callback(self.async_schedule_update_ha_state)
-
-    @property
-    def name(self) -> str:
-        """Return the display name."""
-        return self._name
 
     @property
     def is_on(self) -> bool:
@@ -52,7 +48,7 @@ class SinilinkPromptToneSwitch(SwitchEntity, RestoreEntity):
         """Return device information for device registry."""
         return {
             "identifiers": {(DOMAIN, self._amp.mac)},
-            "name": self._name.replace(" Prompt Tone", ""),
+            "name": self._device_name,
             "manufacturer": "Sinilink",
             "model": "Amplifier",
             "connections": {("mac", self._amp.mac)},

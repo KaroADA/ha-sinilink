@@ -1,10 +1,28 @@
 {
   "config": {
     "step": {
-      "sources": {
+      "user": {
+        "title": "Sinilink Amplifier",
+        "description": "Select a discovered Sinilink device or choose 'manual' to enter the MAC address manually.",
         "data": {
-          "auto_scan": "Auto scan device for available audio sources.",
-          "sources": "Supported Sources"
+          "name": "Name",
+          "mac": "Device"
+        }
+      },
+      "manual": {
+        "title": "Manual configuration",
+        "description": "Enter the name and Bluetooth MAC address of your Sinilink amplifier.",
+        "data": {
+          "name": "Name",
+          "mac": "MAC address"
+        }
+      },
+      "sources": {
+        "title": "Audio sources",
+        "description": "Select the audio sources supported by your amplifier, or enable auto scan to detect them automatically.",
+        "data": {
+          "auto_scan": "Auto scan device for available audio sources",
+          "sources": "Supported sources"
         }
       }
     }
@@ -12,10 +30,29 @@
   "options": {
     "step": {
       "init": {
+        "title": "Sinilink options",
+        "description": "Configure the supported audio sources or run auto scan to detect them automatically.",
         "data": {
-          "auto_scan": "Auto scan device for available audio sources.",
-          "sources": "Supported Sources"
+          "auto_scan": "Auto scan device for available audio sources",
+          "sources": "Supported sources"
         }
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "prompt_tone": {
+        "name": "Prompt tone"
+      }
+    },
+    "number": {
+      "volume_step": {
+        "name": "Volume step"
+      }
+    },
+    "sensor": {
+      "last_seen": {
+        "name": "Last seen"
       }
     }
   }

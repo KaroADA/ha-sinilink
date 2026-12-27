@@ -33,7 +33,7 @@ def setup_platform(
 async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities):
     """Set up Sinilink number based on a config entry."""
     data = entry.data
-    name = data.get(CONF_NAME, "Sinilink Amplifier")
+    name = data.get(CONF_NAME) or entry.title
     mac = data[CONF_MAC]
     
     instance = hass.data[DOMAIN][mac]
@@ -44,7 +44,7 @@ class SinilinkVolumeStepNumber(NumberEntity, RestoreEntity):
     """Representation of a Sinilink Volume Step Number."""
 
     _attr_has_entity_name = True
-    _attr_name = "Volume Step"
+    _attr_translation_key = "volume_step"
     _attr_icon = "mdi:volume-plus"
     _attr_mode = NumberMode.BOX
     _attr_native_min_value = 1

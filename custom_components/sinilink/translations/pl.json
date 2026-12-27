@@ -1,0 +1,59 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Wzmacniacz Sinilink",
+        "description": "Wybierz wykryte urządzenie Sinilink lub opcję 'manual', aby wpisać adres MAC ręcznie.",
+        "data": {
+          "name": "Nazwa",
+          "mac": "Urządzenie"
+        }
+      },
+      "manual": {
+        "title": "Konfiguracja ręczna",
+        "description": "Podaj nazwę oraz adres MAC Bluetooth wzmacniacza Sinilink.",
+        "data": {
+          "name": "Nazwa",
+          "mac": "Adres MAC"
+        }
+      },
+      "sources": {
+        "title": "Źródła dźwięku",
+        "description": "Wybierz źródła dźwięku obsługiwane przez wzmacniacz lub włącz automatyczne skanowanie, aby wykryć je automatycznie.",
+        "data": {
+          "auto_scan": "Automatycznie wyszukaj dostępne źródła dźwięku na urządzeniu",
+          "sources": "Obsługiwane źródła"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje Sinilink",
+        "description": "Skonfiguruj obsługiwane źródła dźwięku lub uruchom automatyczne skanowanie, aby wykryć je automatycznie.",
+        "data": {
+          "auto_scan": "Automatycznie wyszukaj dostępne źródła dźwięku na urządzeniu",
+          "sources": "Obsługiwane źródła"
+        }
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "prompt_tone": {
+        "name": "Dźwięk powiadomień"
+      }
+    },
+    "number": {
+      "volume_step": {
+        "name": "Skok głośności"
+      }
+    },
+    "sensor": {
+      "last_seen": {
+        "name": "Ostatnio widziano"
+      }
+    }
+  }
+}

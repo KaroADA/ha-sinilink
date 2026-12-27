@@ -21,6 +21,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class SinilinkConnectionSensor(BinarySensorEntity):
     """Representation of a Sinilink connection sensor."""
 
+    _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_registry_enabled_default = False
     _attr_should_poll = True
@@ -29,7 +30,6 @@ class SinilinkConnectionSensor(BinarySensorEntity):
         """Initialize the sensor."""
         self._instance = instance
         self._mac = mac
-        self._attr_name = f"{name} Connection"
         self._attr_unique_id = f"{mac}_connection"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, mac)},
