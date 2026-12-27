@@ -3,7 +3,7 @@ import asyncio
 import logging
 import random
 
-from bleak import BleakClient, BleakScanner
+from bleak import BleakClient
 from bleak_retry_connector import establish_connection
 from bleak.exc import BleakError
 
@@ -36,16 +36,55 @@ class SinilinkInstance:
         self._connect_lock = asyncio.Lock()
         self._write_lock = asyncio.Lock()
         self._buffer = bytearray()
+        self._closing = False
+        self._settings_task: asyncio.Task | None = None
 
     def register_callback(self, callback):
         """Register a callback to be called on state updates."""
         if callback not in self._update_callbacks:
             self._update_callbacks.append(callback)
 
+    def unregister_callback(self, callback):
+        """Unregister a state update callback."""
+        if callback in self._update_callbacks:
+            self._update_callbacks.remove(callback)
+
+    def _notify_callbacks(self):
+        """Notify all registered callbacks safely."""
+        for callback in list(self._update_callbacks):
+            try:
+                callback()
+            except Exception as e:
+                _LOGGER.debug("Error in callback for %s: %s", self._mac, e)
+
+    def _cancel_settings_task(self):
+        """Cancel any pending background system settings task."""
+        if self._settings_task and not self._settings_task.done():
+            self._settings_task.cancel()
+        self._settings_task = None
+
+    async def _force_disconnect_client(self, client: BleakClient | None = None):
+        """Disconnect a BleakClient and clear self._device if it matches."""
+        target = client or self._device
+        if target is self._device:
+            self._device = None
+        if target is None:
+            return
+        try:
+            if target.is_connected:
+                await target.disconnect()
+        except BleakError as e:
+            _LOGGER.debug("BleakError during disconnect from %s: %s", self._mac, e)
+        except Exception as e:
+            _LOGGER.debug("Unexpected error during disconnect from %s: %s", self._mac, e)
+
     async def _send_raw(self, payload: bytearray):
         """Send raw data to the amplifier without calculating checksum."""
+        if self._closing:
+            return
+
         _LOGGER.debug("Preparing to send raw data to %s", self._mac)
-        
+
         if not self._device or not self._device.is_connected:
             _LOGGER.debug("Device %s not connected, attempting to connect", self._mac)
             if not await self.connect():
@@ -53,13 +92,16 @@ class SinilinkInstance:
                 return
 
         async with self._write_lock:
+            if self._closing or not self._device:
+                return
             _LOGGER.debug("Final payload to send to %s: %s", self._mac, payload.hex())
             try:
                 await self._device.write_gatt_char(WRITE_UUID, payload)
                 await asyncio.sleep(0.1)
             except BleakError as e:
                 _LOGGER.warning("BleakError during write to %s: %s. Attempting to reconnect and retry", self._mac, e)
-                if await self.connect():
+                await self._force_disconnect_client()
+                if not self._closing and await self.connect() and self._device:
                     _LOGGER.debug("Reconnected to %s successfully. Retrying write", self._mac)
                     try:
                         await self._device.write_gatt_char(WRITE_UUID, payload)
@@ -169,14 +211,20 @@ class SinilinkInstance:
                     self._eq_mode = eq_map[eq_byte]
                     _LOGGER.debug("EQ mode update from %s: %s", self._mac, self._eq_mode)
 
-        for callback in self._update_callbacks:
-            callback()
+        self._notify_callbacks()
 
     def _on_disconnected(self, client: BleakClient) -> None:
         """Callback called on disconnection."""
+        if self._device is not None and self._device is not client:
+            _LOGGER.debug("%s: Ignoring disconnect callback from stale client", self._mac)
+            return
+
         _LOGGER.debug("%s: Disconnected", self._mac)
+        self._cancel_settings_task()
         self._device = None
         self._is_on = False
+        self._buffer.clear()
+        self._notify_callbacks()
 
     @property
     def mac(self):
@@ -316,27 +364,36 @@ class SinilinkInstance:
 
     async def request_system_settings(self):
         """Request system settings like prompt tone and password."""
-        token1 = 0x03
-        token2 = random.randint(1, 255)
-        data = bytearray([0x7e, 0x07, 0xaa, token1, token2])
-        total = sum(data)
-        data.append((total >> 8) & 0xFF)
-        data.append(total & 0xFF)
-        await self._send_raw(data)
-        
-        await asyncio.sleep(0.6)
         try:
-            val = await self._device.read_gatt_char(WRITE_UUID)
-            _LOGGER.debug("Read after AA: %s", val.hex() if val else "None")
-        except Exception as e:
-            _LOGGER.debug("Read after AA failed: %s", e)
-            
-        await asyncio.sleep(0.6)
-        await self._send(bytes.fromhex("7e051e00"))
-        await asyncio.sleep(1.2)
-        await self._send(bytes.fromhex("7e051f00"))
-        await asyncio.sleep(1.2)
-        await self._send(bytes.fromhex("7e052000"))
+            if self._closing or not self._device or not self._device.is_connected:
+                return
+
+            token1 = 0x03
+            token2 = random.randint(1, 255)
+            data = bytearray([0x7e, 0x07, 0xaa, token1, token2])
+            total = sum(data)
+            data.append((total >> 8) & 0xFF)
+            data.append(total & 0xFF)
+            await self._send_raw(data)
+
+            await asyncio.sleep(0.6)
+            if self._closing or not self._device or not self._device.is_connected:
+                return
+
+            try:
+                val = await self._device.read_gatt_char(WRITE_UUID)
+                _LOGGER.debug("Read after AA: %s", val.hex() if val else "None")
+            except Exception as e:
+                _LOGGER.debug("Read after AA failed: %s", e)
+
+            for cmd_hex, delay in (("7e051e00", 0.6), ("7e051f00", 1.2), ("7e052000", 1.2)):
+                await asyncio.sleep(delay)
+                if self._closing or not self._device or not self._device.is_connected:
+                    return
+                await self._send(bytes.fromhex(cmd_hex))
+        except asyncio.CancelledError:
+            _LOGGER.debug("System settings request cancelled for %s", self._mac)
+            raise
 
     async def toggle_prompt_tone(self):
         """Toggle the prompt tone."""
@@ -345,7 +402,13 @@ class SinilinkInstance:
 
     async def connect(self) -> bool:
         """Connect to the amplifier."""
+        if self._closing:
+            return False
+
         async with self._connect_lock:
+            if self._closing:
+                return False
+
             _LOGGER.debug("Attempting to connect to %s", self._mac)
             if self._device and self._device.is_connected:
                 _LOGGER.debug("Already connected to %s", self._mac)
@@ -353,49 +416,75 @@ class SinilinkInstance:
 
             ble_device = bluetooth.async_ble_device_from_address(self.hass, self._mac, connectable=True)
             if not ble_device:
-                _LOGGER.error("Device with MAC %s not found by Home Assistant Bluetooth", self._mac)
+                _LOGGER.debug("Device with MAC %s not found by Home Assistant Bluetooth", self._mac)
                 return False
-               
-            self._device = await establish_connection(
+
+            try:
+                client = await establish_connection(
                     BleakClient,
                     ble_device,
                     self._mac,
                     disconnected_callback=self._on_disconnected,
                     max_attempts=5,
-            )
+                    ble_device_callback=lambda: bluetooth.async_ble_device_from_address(
+                        self.hass, self._mac, connectable=True
+                    ),
+                )
+            except (BleakError, TimeoutError) as e:
+                _LOGGER.warning("Failed to connect to %s: %s", self._mac, e)
+                return False
+            except Exception as e:
+                _LOGGER.error("Unexpected error connecting to %s: %s", self._mac, e)
+                return False
 
-            if self._device and self._device.is_connected:
-                _LOGGER.info("Successfully connected to %s", self._mac)
+            if self._closing:
+                await self._force_disconnect_client(client)
+                return False
 
-                try:
-                    await self._device.start_notify(NOTIFY_UUID, self._notification_handler)
-                    # The amplifier BLE stack needs time to process the CCCD write 
-                    # before it can start accepting data packets. Give it 2.0s.
-                    await asyncio.sleep(2.0)
-                    self.hass.loop.create_task(self.request_system_settings())
-                except BleakError as e:
-                    _LOGGER.warning("BleakError during start_notify for %s: %s", self._mac, e)
-                except Exception as e:
-                    _LOGGER.warning("Unexpected error during start_notify for %s: %s", self._mac, e)
+            if not client or not client.is_connected:
+                return False
 
-                return True
+            self._device = client
+            self._buffer.clear()
+            _LOGGER.info("Successfully connected to %s", self._mac)
 
-            _LOGGER.error("Failed to connect to %s", self._mac)
-            return False
+            try:
+                await self._device.start_notify(NOTIFY_UUID, self._notification_handler)
+                # The amplifier BLE stack needs time to process the CCCD write
+                # before it can start accepting data packets. Give it 2.0s.
+                await asyncio.sleep(2.0)
+            except (BleakError, TimeoutError) as e:
+                _LOGGER.warning("BleakError during start_notify for %s: %s", self._mac, e)
+                await self._force_disconnect_client(client)
+                return False
+            except Exception as e:
+                _LOGGER.warning("Unexpected error during start_notify for %s: %s", self._mac, e)
+                await self._force_disconnect_client(client)
+                return False
+
+            if self._closing or not self._device or not self._device.is_connected:
+                await self._force_disconnect_client(client)
+                return False
+
+            self._cancel_settings_task()
+            self._settings_task = self.hass.async_create_task(self.request_system_settings())
+            self._notify_callbacks()
+            return True
 
     async def disconnect(self):
         """Disconnect from the amplifier."""
         _LOGGER.debug("Disconnecting from %s", self._mac)
-        if self._device and self._device.is_connected:
+        self._closing = True
+        settings_task = self._settings_task
+        self._cancel_settings_task()
+        if settings_task and not settings_task.done():
             try:
-                await self._device.disconnect()
-                _LOGGER.info("Successfully disconnected from %s", self._mac)
-            except BleakError as e:
-                _LOGGER.warning("BleakError during disconnect from %s: %s", self._mac, e)
-            except Exception as e:
-                _LOGGER.warning("Unexpected error during disconnect from %s: %s", self._mac, e)
-        
-        self._device = None
-        self._buffer.clear()
-        self._update_callbacks.clear()
-        _LOGGER.debug("Client instance for %s cleared", self._mac)
+                await settings_task
+            except asyncio.CancelledError:
+                pass
+
+        async with self._connect_lock:
+            await self._force_disconnect_client()
+            self._buffer.clear()
+            self._update_callbacks.clear()
+            _LOGGER.debug("Client instance for %s cleared", self._mac)
