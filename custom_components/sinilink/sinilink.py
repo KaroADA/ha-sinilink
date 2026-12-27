@@ -396,4 +396,6 @@ class SinilinkInstance:
                 _LOGGER.warning("Unexpected error during disconnect from %s: %s", self._mac, e)
         
         self._device = None
+        self._buffer.clear()
+        self._update_callbacks.clear()
         _LOGGER.debug("Client instance for %s cleared", self._mac)
