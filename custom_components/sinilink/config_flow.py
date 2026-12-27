@@ -32,57 +32,54 @@ async def perform_auto_scan(hass: HomeAssistant, mac: str) -> list[str]:
         success = await instance.connect()
         if not success:
             _LOGGER.warning("Auto scan failed: could not connect to %s", mac)
+            if created:
+                await instance.disconnect()
             return ["Bluetooth", "AUX", "USB", "TF Card", "PC Audio"]
-            
-    if created:
-        # Give background request_system_settings time to finish to ensure we know the true prompt tone state
-        await asyncio.sleep(1.0)
-            
+
     supported = set()
-    original_source = getattr(instance, "_source", "Bluetooth")
-    original_volume = getattr(instance, "_volume", 0)
-    original_prompt_tone = getattr(instance, "_prompt_tone", True)
-    
-    # Mute during scan
-    await instance.set_volume(0)
-    await asyncio.sleep(0.3)
-    
-    # Mute prompt tone if it's currently on
-    if original_prompt_tone:
-        await instance.toggle_prompt_tone()
+    try:
+        if created:
+            await asyncio.sleep(1.0)
+
+        original_source = getattr(instance, "_source", "Bluetooth")
+        original_volume = getattr(instance, "_volume", 0)
+        original_prompt_tone = getattr(instance, "_prompt_tone", True)
+
+        await instance.set_volume(0)
         await asyncio.sleep(0.3)
-    
-    test_sources = [
-        ("AUX", instance.aux),
-        ("Bluetooth", instance.bluetooth),
-        ("USB", instance.usb),
-        ("TF Card", instance.tf_card),
-        ("PC Audio", instance.pc_audio)
-    ]
-    
-    for name, func in test_sources:
-        await func()
+
+        if original_prompt_tone:
+            await instance.toggle_prompt_tone()
+            await asyncio.sleep(0.3)
+
+        source_commands = {
+            "AUX": instance.aux,
+            "Bluetooth": instance.bluetooth,
+            "USB": instance.usb,
+            "TF Card": instance.tf_card,
+            "PC Audio": instance.pc_audio,
+        }
+
+        for name, func in source_commands.items():
+            await func()
+            await asyncio.sleep(0.5)
+            if getattr(instance, "_source", None) == name:
+                supported.add(name)
+
+        restore_func = source_commands.get(original_source, instance.bluetooth)
+        await restore_func()
         await asyncio.sleep(0.5)
-        if getattr(instance, "_source", None) == name:
-            supported.add(name)
-        
-    # Restore
-    if original_source == "AUX":
-        await instance.aux()
-    else:
-        await instance.bluetooth()
-    await asyncio.sleep(0.5)
-    
-    if original_prompt_tone:
-        await instance.toggle_prompt_tone()
-        await asyncio.sleep(0.3)
-        
-    await instance.set_volume(original_volume)
-    
-    if created:
-        await instance.disconnect()
-        
-    return list(supported)
+
+        if original_prompt_tone:
+            await instance.toggle_prompt_tone()
+            await asyncio.sleep(0.3)
+
+        await instance.set_volume(original_volume)
+    finally:
+        if created:
+            await instance.disconnect()
+
+    return list(supported) or ["Bluetooth", "AUX", "USB", "TF Card", "PC Audio"]
 
 
 class SinilinkConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
