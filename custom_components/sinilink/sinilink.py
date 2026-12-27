@@ -13,6 +13,9 @@ from homeassistant.util import dt as dt_util
 
 WRITE_UUID = "0000ae10-0000-1000-8000-00805f9b34fb"
 NOTIFY_UUID = "0000ae04-0000-1000-8000-00805f9b34fb"
+MIN_PACKET_LEN = 5
+MAX_PACKET_LEN = 32
+MAX_BUFFER_LEN = 256
 _LOGGER = logging.getLogger(__name__)
 
 class SinilinkInstance:
@@ -125,13 +128,19 @@ class SinilinkInstance:
 
     async def _notification_handler(self, sender: int, data: bytearray):
         """Handle incoming notifications with robust buffering."""
+        if self._closing:
+            return
+
         self.last_seen = dt_util.utcnow()
         hex_string = ''.join(format(x, ' 03x') for x in data)
         _LOGGER.debug("RAW Notification from %s: %s", self._mac, hex_string)
 
         self._buffer.extend(data)
-        
-        while len(self._buffer) >= 8:
+        if len(self._buffer) > MAX_BUFFER_LEN:
+            _LOGGER.debug("Notification buffer overflow for %s, resetting", self._mac)
+            self._buffer = self._buffer[-MAX_PACKET_LEN:]
+
+        while len(self._buffer) >= MIN_PACKET_LEN:
             if self._buffer[0] != 0x7e:
                 idx = self._buffer.find(0x7e)
                 if idx == -1:
@@ -140,22 +149,30 @@ class SinilinkInstance:
                     break
                 _LOGGER.debug("Dropping %d bytes of junk data before next packet", idx)
                 self._buffer = self._buffer[idx:]
-                if len(self._buffer) < 8:
+                if len(self._buffer) < MIN_PACKET_LEN:
                     break
 
             packet_len = self._buffer[1]
+            if packet_len < MIN_PACKET_LEN or packet_len > MAX_PACKET_LEN:
+                _LOGGER.debug("Invalid packet length %d from %s, resyncing", packet_len, self._mac)
+                self._buffer = self._buffer[1:]
+                continue
+
             if len(self._buffer) < packet_len:
                 _LOGGER.debug("Incomplete packet, buffering... (have %d, need %d)", len(self._buffer), packet_len)
                 break
 
             packet = self._buffer[:packet_len]
             self._buffer = self._buffer[packet_len:]
-            
+
             _LOGGER.debug("Parsed complete packet: %s", packet.hex())
             self._process_packet(packet)
 
     def _process_packet(self, data: bytearray):
         """Process a complete unfragmented packet."""
+        if len(data) < MIN_PACKET_LEN:
+            return
+
         packet_type = data[1]
 
         if packet_type == 0x10:
@@ -170,7 +187,7 @@ class SinilinkInstance:
                 self._volume = volume
                 self._is_on = (volume > 0)
                 _LOGGER.debug("Volume update from %s: %d", self._mac, volume)
-        elif packet_type == 0x0f:
+        elif packet_type == 0x0f and len(data) >= 7:
             source_byte = data[4]
             if source_byte == 0x14:
                 self._source = "Bluetooth"
